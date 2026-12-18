@@ -151,7 +151,7 @@
       color:0xffefaa,opacity:.91,depthWrite:false,blending:T.AdditiveBlending})),0,0,0);
     fx.push(t=>{points.position.x=.25*Math.sin(t*.65);points.position.y=.25*Math.cos(t*.44)});
     if(w.cube){
-      const relic=makeRelic(i);scene.add(relic.group);
+      const relic=makeRelic(i===3?2:i);scene.add(relic.group);
       const shade=place(new T.Mesh(new T.PlaneGeometry(1,1),new T.MeshBasicMaterial({
         map:glowMap,color:0x472038,depthWrite:false,transparent:true,opacity:.55})),0,.008,0);
       shade.rotation.x=-Math.PI/2;
@@ -161,6 +161,11 @@
       const sparkle=light(0,0,0,1.5,0xffb14a,.43);
       fx.push((t,dt,hot)=>{
         const c=w.cube,group=relic.group;
+        if(!c){
+          shade.visible=footprint.visible=sparkle.visible=false;
+          group.scale.setScalar(Math.max(.0001,w.origin.s*(1-w.growth*4)));
+          group.visible=w.growth<.25;return;
+        }
         if(hero){
           group.position.set(1.44,1.39+.09*Math.sin(1.34*t),3.43);
           group.rotation.set(.19+.05*Math.sin(.77*t),-.32+t*.147,-.19);
@@ -188,15 +193,15 @@
     const scene=new T.Scene(),i=w.i;
     const cam=new T.PerspectiveCamera(hero?58:68,innerWidth/innerHeight,.035,280);
     cam.rotation.order='YXZ';
-    const hemi=new T.HemisphereLight([0xfff7ee,0xffe3de,0xa5bcff][i],[0x96b6d0,0x9589ad,0x7567aa][i],i===2?1.62:1.68);
-    const sun=new T.DirectionalLight([0xffedcf,0xffd2aa,0xffba99][i],[2.03,2.38,1.18][i]);
+    const hemi=new T.HemisphereLight([0xfff7ee,0xffe3de,0xa5bcff,0xffdfec][i],[0x96b6d0,0x9589ad,0x7567aa,0x897cb4][i],i===2?1.62:1.68);
+    const sun=new T.DirectionalLight([0xffedcf,0xffd2aa,0xffba99,0xffcb83][i],[2.03,2.38,1.18,2.32][i]);
     sun.position.set(i===1?9:-9,16,6);
     sun.castShadow=true;
     Object.assign(sun.shadow.camera,{left:-13,right:13,bottom:-13,top:13,near:.65,far:45});
     sun.shadow.mapSize.set(1536,1536);
     sun.shadow.normalBias=.017;sun.shadow.bias=-.00016;
     scene.add(sun,hemi);
-    const sky=buildHorizon(scene,i),garden=buildGarden(scene,i),p=w.gate;
+    const sky=buildHorizon(scene,i),garden=buildGarden(scene,i===3?1:i),p=w.gate;
     const portal=makePortal(scene,i,p.x,p.y,p.z);
     const art=instruments(scene,w,hero);
     function draw(dt,t,hot){
@@ -205,7 +210,13 @@
         const o=w.eye();cam.position.set(o.x,o.y,o.z);
         cam.rotation.set(w.pitch,w.yaw,0);
       }
-      sky(dt,t,cam);garden(dt,t);portal.update(dt,t,w.open);art(t,dt,hot);
+      const eclipse=i===3?w.focus*.46+w.growth*.54:0;
+      if(i===3){
+        sun.intensity=2.32-eclipse*2.23;
+        hemi.intensity=1.68-eclipse*.78;
+        hemi.color.setRGB(1-.71*eclipse,.74-.31*eclipse,.85+.15*eclipse);
+      }
+      sky(dt,t,cam,eclipse);garden(dt,t);portal.update(dt,t,w.open);art(t,dt,hot);
     }
     function dispose(){
       const bag=new Set();

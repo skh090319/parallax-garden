@@ -121,6 +121,7 @@
     const color = key => new THREE.Color('#' + palette[key]).convertLinearToSRGB();
     const uniforms = {
       uTime:{value:0},
+      uEclipse:{value:0},
       uCloud:{value:paintClouds()},
       uNoise:{value:noiseTexture()},
       zenith:{value:color(0)},
@@ -133,7 +134,7 @@
     };
     const mat = new THREE.ShaderMaterial({
       side:THREE.BackSide, depthWrite:false, uniforms, extensions:{derivatives:true},
-      defines: {NIGHT: index===2 ? 1 : 0},
+      defines: {NIGHT: index===2 ? 1 : 0, ECLIPSE: index===3 ? 1 : 0},
       vertexShader:`
         varying vec3 vDir;
         void main() {
@@ -144,7 +145,7 @@
       fragmentShader:`
         varying vec3 vDir;
         uniform sampler2D uCloud, uNoise;
-        uniform float uTime;
+        uniform float uTime, uEclipse;
         uniform vec3 zenith,blue,haze,shade,white,deep,halo;
         const vec3 sun = vec3(.32,.28,-1.);
         vec2 noise(vec2 p) {return texture2D(uNoise,p/256.).rg - .5;}
@@ -212,11 +213,44 @@
           vec3 mass = mix(shade,white,cloud.r);
           mass = mix(mass,halo,glow*.53);
           col = mix(col,mass,cloud.a);
+          #if ECLIPSE
+            // Totality. The occulting body follows the exact spherical disk of
+            // the solar shader, even when viewed at the edge of a wide lens.
+            float phase = smoothstep(0.,1.,uEclipse);
+            vec3 night = col*vec3(.117,.148,.34) + vec3(.009,.015,.061);
+            night += vec3(.49,.17,.08)*exp(-y*14.);
+            night += vec3(.21,.11,.19)*cloud.a*cloud.r;
+            vec2 stars = vec2(atan(v.x,-v.z),asin(v.y))*151.;
+            vec4 rng = texture2D(uNoise,(floor(stars)+.5)/256.);
+            float point = length(fract(stars)-.5);
+            night += smoothstep(.936,.987,rng.r)*(1.-smoothstep(.024,.32,point))*
+                     (.77+.23*sin(1.67*t+rng.b*42.))*smoothstep(.025,.215,y)*(1.-.86*cloud.a);
+            col = mix(col,night,phase);
+            if (r<.45 && uEclipse>0.) {
+              float angle = atan(p.y,p.x+.0000001);
+              float rim = max(0.,r-.089);
+              float stream = .5+.17*sin(9.*angle+t*.71)+.17*sin(21.*angle-t*.43)+
+                             .10*sin(54.*angle+t)+.06*sin(129.*angle-t*1.9);
+              float flame = exp(-rim*(52.-40.*stream));
+              float pulse = .94+.06*sin(3.*t);
+              vec3 corona = vec3(1.,.49,.091)*flame*(.32+.73*stream)*pulse;
+              corona += vec3(1.,.76,.28)*1.71*exp(-rim*183.);
+              corona += vec3(1.,.92,.69)*1.74*exp(-rim*451.);
+              col += corona*phase*(1.-smoothstep(.26,.45,r));
+              vec3 body = normalize(s+right*.184*(1.-phase));
+              float shadow = 1.-smoothstep(.089-aa,.089+aa,length(v-body));
+              vec3 surface = mix(vec3(1.,1.,.974),vec3(.003,.002,.006),shadow);
+              col = mix(col,surface,disk*smoothstep(0.,.07,uEclipse));
+            }
+          #endif
           return col;
         }
         void main() {
           vec3 v = normalize(vDir);
           vec3 col = v.y<0. ? ocean(v) : atmosphere(v);
+          #if ECLIPSE
+            if(v.y<0.) col *= mix(vec3(1.),vec3(.32,.33,.62),smoothstep(0.,1.,uEclipse));
+          #endif
           float dither = fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))));
           gl_FragColor = vec4(col+(dither-.5)/255.,1.);
         }`
@@ -232,7 +266,7 @@
     dome.renderOrder = 1000;
     dome.name = 'Sun, painted clouds and sea';
     scene.add(dome);
-    return uniforms.uTime;
+    return uniforms;
   }
 
   // Landscape silhouettes are built in local coordinates on each island. Tint
@@ -397,6 +431,7 @@
     const mesh=new THREE.Mesh(geom,mat);
     mesh.name='The gardens adrift';
     scene.add(mesh);
+    return mat;
   }
 
   function swifts(scene,index) {
@@ -435,11 +470,16 @@
 
   window.buildHorizon = function(scene,index) {
     const palette = palettes[index] || palettes[0];
-    const time = sky(scene,palette,index);
-    islands(scene,palette,index);
+    const uniforms = sky(scene,palette,index);
+    const terrain = islands(scene,palette,index);
     const fly=swifts(scene,index);
-    return (dt,elapsed,camera) => {
-      time.value = elapsed;
+    return (dt,elapsed,camera,eclipse=0) => {
+      uniforms.uTime.value = elapsed;
+      if(index===3){
+        const q=THREE.MathUtils.clamp(eclipse,0,1);
+        uniforms.uEclipse.value=q;
+        terrain.color.setRGB(1-.88*q,1-.83*q,1-.57*q);
+      }
       fly(elapsed);
     };
   };

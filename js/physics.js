@@ -26,8 +26,9 @@
     constructor(i,sound) {
       this.i=i; this.sound=sound; this.held=false; this.open=i===0;
       this.p={x:0,y:0,z:i===0?6.8:7.8,vy:0,vx:0,vz:0,ground:true};
-      this.pitch=[-.32,-.09,-.12][i]; this.yaw=0;
+      this.pitch=[-.32,-.09,-.12,-.228][i]; this.yaw=0;
       this.cube=i===0?{x:0,y:.26,z:3,s:.52,vy:0}:i===1?{x:0,y:1.31,z:1.5,s:2.62,vy:0}:null;
+      if(i===3)this.cube={x:0,y:.29,z:2.25,s:.58,vy:0};
       this.altar={x:-2.25,z:-4.65};
       this.view={x:-2.65,y:EYE,z:4.05};
       this.gate={x:i===2?1.35:0,y:i===0?2.30:0,z:-8};
@@ -51,7 +52,7 @@
     jump(){this.buffer=.14}
     aim(){
       const c=this.cube;
-      if(!c) return false;
+      if(!c||this.i===3&&this.open) return false;
       const o=this.eye(), d=this.dir();
       let hit=Infinity;
       const k=this.held?this.ratio/2:0;
@@ -148,6 +149,20 @@
         Object.assign(p,{x:0,y:0,z:5,vy:0,vx:0,vz:0,ground:true});this.sound('reset');this.respawn=true;
       }
       if(this.held)this.aim();
+      if(this.i===3){
+        const d=this.dir();
+        // The sky dome projects a solar diameter of about 0.18 radians.
+        const dot=(d.x*.32+d.y*.28-d.z)/Math.hypot(.32,.28,1);
+        this.sunAngle=Math.acos(Math.min(1,dot));
+        this.match=this.ratio>=.168&&this.ratio<=.34;
+        if(!this.open){
+          const ready=this.held&&this.match&&this.sunAngle<.065&&this.valid;
+          this.focus=Math.max(0,Math.min(1,this.focus+dt*(ready?.9:-1.5)));
+          if(this.focus>=1){
+            this.open=true;this.held=false;this.cube=null;this.sound('solve');
+          }
+        }else this.growth=Math.min(1,this.growth+dt*.75);
+      }
       if(this.i===1&&!this.open){
         const a=this.altar;
         this.seated=!this.held && !c.vy && Math.abs(c.x-a.x)<.77 && Math.abs(c.z-a.z)<.77;
@@ -167,7 +182,18 @@
           if(this.focus>=1){this.open=true;this.sound('solve')}
         } else if(this.growth<1){
           this.growth=Math.min(1,this.growth+dt*.69);
-          if(this.growth===1)this.solids.push(box(-1.48,-.5,-6.2,1.48,0,0));
+          // Each slab becomes walkable at the same instant it reaches floor height.
+          const count=Math.min(10,Math.floor((this.growth-.39)/.066)+1);
+          if(count>0){
+            if(!this.bridge){
+              this.bridge=box(-1.48,-.36,-.62,1.48,0,0);
+              this.solids.push(this.bridge);
+            }
+            this.bridge.n=-.62*count;
+            if(p.y<0&&overlap(p.x,p.z,R,this.bridge)){
+              p.y=0;p.vy=0;p.ground=true;
+            }
+          }
         }
       }
       const g=this.gate;

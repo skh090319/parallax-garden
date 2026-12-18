@@ -14,7 +14,11 @@
     {name:'겹쳐진 하늘',mission:'두 개의 반원을 하나의 원으로 만드세요.',
       hints:['한쪽 눈을 감은 것처럼 보세요. 움직일 때 가까운 반원이 더 빨리 움직입니다.',
         '왼쪽 바닥에 새겨진 눈 문양은 누군가 바라보던 자리입니다.',
-        '눈 문양 중앙에 서서 원 한가운데의 문을 잠시 바라보세요.']}
+        '눈 문양 중앙에 서서 원 한가운데의 문을 잠시 바라보세요.']},
+    {name:'일식',mission:'금빛 큐브로 태양을 가리세요.',
+      hints:['태양도 손바닥으로 가릴 수 있습니다. 집는 순간의 크기를 기억하세요.',
+        '큐브가 해보다 조금 크게 보일 만큼 다가가서 집으세요.',
+        '처음 자리에서 앞으로 세 걸음 가세요. 큐브를 집고 오른쪽 하늘의 태양과 잠시 겹쳐 보세요.']}
   ];
   let renderer;
   try{
@@ -73,7 +77,7 @@
     hot=false;seenOpen=w.open;seenFoot=false;seenFocus=false;
     timer=0;notice=0;tip='';time=0;hint=0;elapsed=0;keys={};
     write('message','');write('tips','');write('target','');
-    write('number','GARDEN   0'+(i+1)+'   /   03');
+    write('number',i===3?'HIDDEN   GARDEN':'GARDEN   0'+(i+1)+'   /   03');
     write('name',rooms[i].name);write('mission',rooms[i].mission);
     view.draw(.01,0,false);renderer.shadowMap.needsUpdate=true;
     sound.room(i);slow=fast=0;
@@ -81,8 +85,8 @@
   }
   function home(){
     panels('home');setup(0,true);$('fade').style.opacity=0;
-    show('continue',unlocked>0&&unlocked<3);
-    write('continue','이어 하기　·　0'+(unlocked+1)+'  '+(rooms[unlocked]?.name||''));
+    show('continue',unlocked>0&&unlocked<4);
+    write('continue',unlocked===3?'숨은 정원　·　일식':'이어 하기　·　0'+(unlocked+1)+'  '+(rooms[unlocked]?.name||''));
   }
   function say(text,length=4){timer=length;tip=text}
   function announce(text,length=2.9){notice=length;write('message',text)}
@@ -106,14 +110,18 @@
     panels('transition');play('exit');$('fade').style.opacity=1;
     const next=w.i+1;
     setTimeout(()=>{
-      if(next<rooms.length){
+      if(next<3){
         setup(next);panels('play');
         if(document.hidden)pause();
         else if(!locked())say('마우스를 드래그해 주위를 둘러보세요.');
       }else{
         const secs=Math.floor(total%60);
-        write('record','정원 3곳  ·  '+Math.floor(total/60)+'분 '+String(secs).padStart(2,'0')+'초  ·  큐브 이동 '+clicks+'회');
-        set('room',0);unlocked=0;panels('end');sound.room(3);play('end');
+        const eclipse=w.i===3;
+        write('ending',eclipse?'손안의 태양':'정원 밖으로');
+        write('epilogue',eclipse?'저 멀리서 밤이 찾아왔다.\n손안에 있던 작은 빛 하나로.':'멀리 있던 두 조각이 하나의 원이 되었다.\n바뀐 것은 당신이 서 있던 자리였다.');
+        write('record',(eclipse?'일식 완성':'정원 3곳')+'  ·  '+Math.floor(total/60)+'분 '+String(secs).padStart(2,'0')+'초  ·  '+(eclipse?'태양을 가렸습니다':'큐브 이동 '+clicks+'회'));
+        show('bonus',!eclipse);$('again').className=eclipse?'main':'';
+        set('room',3);unlocked=3;panels('end');sound.room(3);play('end');
       }
       $('fade').style.opacity=0;
     },510);
@@ -135,6 +143,7 @@
   $('close').onclick=()=>panels(from);
   $('how').onclick=$('guide').onclick=controls;
   $('start').onclick=$('again').onclick=()=>start(0);
+  $('bonus').onclick=()=>start(3);
   $('continue').onclick=()=>start(unlocked);
   $('resume').onclick=resume;$('restart').onclick=reset;
   $('quit').onclick=$('homeBtn').onclick=home;
@@ -202,7 +211,7 @@
     if(w.open&&!seenOpen){
       seenOpen=true;timer=0;
       write('mission','빛나는 문을 통과하세요.');
-      announce(w.i===2?'두 조각이 하나가 되었습니다.':'제단이 빛을 받아들였습니다.');
+      announce(w.i===3?'태양이 잠들었습니다.':w.i===2?'두 조각이 하나가 되었습니다.':'제단이 빛을 받아들였습니다.');
     }
     if(w.i===0&&w.footing&&!seenFoot){
       seenFoot=true;play('align');say('위쪽 테라스를 향해 한 번 더 점프하세요.',3);
@@ -224,6 +233,16 @@
       if(w.focus>0)target='정렬　'+Math.round(w.focus*100)+'%';
     }
     if(w.open&&w.i===2&&w.growth>=1)base='다리를 건너 빛으로 들어가세요.';
+    if(w.i===3&&w.held&&w.sunAngle<.21){
+      if(!w.match)base=w.ratio<.168?'큐브가 작아 보입니다. 더 가까운 곳에서 집어 보세요.':'큐브가 너무 커 보입니다. 조금 물러나서 집어 보세요.';
+      else base='조준점을 태양 한가운데 두세요.';
+      if(w.focus>0)target='일식　'+Math.round(w.focus*100)+'%';
+    }
+    if(w.i===3&&w.open)base='빛나는 문을 통과하세요.';
+    if(target){
+      const offset=w.i===2?17:w.i===1?25:11;
+      $('target').style.setProperty('--drop',offset+'vh');
+    }
     write('target',target);write('tips',timer>0?tip:base);
   }
   let last=clock(),lastDraw=0;
@@ -236,11 +255,12 @@
     elapsed+=dt;
     if(live()){
       time+=dt;total+=dt;
+      const moving=w.falling||w.held||w.growth>0&&w.growth<1;
       const n=Math.max(1,Math.ceil(dt*120));
       for(let step=0;step<n&&!w.cleared;step++)w.tick(dt/n,keys);
       status(dt);
       if(w.cleared)finish();
-      if(w.held||w.falling||w.growth>0&&w.growth<1)renderer.shadowMap.needsUpdate=true;
+      if(moving||w.held||w.falling||w.growth>0&&w.growth<1)renderer.shadowMap.needsUpdate=true;
       if(time>1){
         slow=raw>.029?slow+1:Math.max(slow-1,0);
         fast=raw<.019?fast+1:0;
